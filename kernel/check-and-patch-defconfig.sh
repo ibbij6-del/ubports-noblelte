@@ -104,6 +104,13 @@ if [ -f "$IP_VTI" ] && grep -Fq 'iph->daddr, iph->saddr, 0, 0, 0);' "$IP_VTI"; t
     sed -i 's/iph->daddr, iph->saddr, 0, 0, 0);/iph->daddr, iph->saddr, 0, 0, GLOBAL_ROOT_UID);/g' "$IP_VTI"
 fi
 
+# Fix xt_IDLETIMER.c raw uid_t = const kuid_t for CONFIG_USER_NS
+XT_IDLE="${KERNEL_DIR}/net/netfilter/xt_IDLETIMER.c"
+if [ -f "$XT_IDLE" ] && grep -Fq 'timer->uid = sk->sk_socket->file->f_cred->uid;' "$XT_IDLE"; then
+    echo "    Fixing xt_IDLETIMER.c kuid_t assignment in net/netfilter/xt_IDLETIMER.c"
+    sed -i 's/timer->uid = sk->sk_socket->file->f_cred->uid;/timer->uid = __kuid_val(sk->sk_socket->file->f_cred->uid);/g' "$XT_IDLE"
+fi
+
 echo "==> [2/4] Installing UBports AppArmor 3.x backport for Linux 3.10 + Clang VLAIS fix"
 AA_MARKER="${KERNEL_DIR}/security/apparmor/.ubports_apparmor_310_applied"
 if [ ! -f "$AA_MARKER" ]; then
