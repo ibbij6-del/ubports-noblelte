@@ -111,6 +111,13 @@ if [ -f "$XT_IDLE" ] && grep -Fq 'timer->uid = sk->sk_socket->file->f_cred->uid;
     sed -i 's/timer->uid = sk->sk_socket->file->f_cred->uid;/timer->uid = __kuid_val(sk->sk_socket->file->f_cred->uid);/g' "$XT_IDLE"
 fi
 
+# Fix xt_quota2.c proc_set_user raw unsigned int -> kuid_t/kgid_t for CONFIG_USER_NS
+XT_QUOTA2="${KERNEL_DIR}/net/netfilter/xt_quota2.c"
+if [ -f "$XT_QUOTA2" ] && grep -Fq 'proc_set_user(p, quota_list_uid, quota_list_gid);' "$XT_QUOTA2"; then
+    echo "    Fixing xt_quota2.c proc_set_user kuid_t/kgid_t in net/netfilter/xt_quota2.c"
+    sed -i 's/proc_set_user(p, quota_list_uid, quota_list_gid);/proc_set_user(p, KUIDT_INIT(quota_list_uid), KGIDT_INIT(quota_list_gid));/g' "$XT_QUOTA2"
+fi
+
 echo "==> [2/4] Installing UBports AppArmor 3.x backport for Linux 3.10 + Clang VLAIS fix"
 AA_MARKER="${KERNEL_DIR}/security/apparmor/.ubports_apparmor_310_applied"
 if [ ! -f "$AA_MARKER" ]; then
