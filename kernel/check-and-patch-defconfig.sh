@@ -89,6 +89,21 @@ if [ -f "$NET_SOCK" ] && grep -Fq 'sk->knox_uid = current->cred->uid;' "$NET_SOC
     sed -i 's/sk->knox_uid = current->cred->uid;/sk->knox_uid = __kuid_val(current->cred->uid);/g' "$NET_SOCK"
 fi
 
+# Fix sysfs_chown_file raw uid_t/gid_t -> kuid_t/kgid_t in fs/sysfs/file.c for CONFIG_USER_NS
+SYSFS_FILE="${KERNEL_DIR}/fs/sysfs/file.c"
+if [ -f "$SYSFS_FILE" ] && grep -Fq 'newattrs.ia_uid = uid;' "$SYSFS_FILE"; then
+    echo "    Fixing sysfs_chown_file kuid_t/kgid_t in fs/sysfs/file.c"
+    sed -i 's/newattrs\.ia_uid = uid;/newattrs.ia_uid = KUIDT_INIT(uid);/g' "$SYSFS_FILE"
+    sed -i 's/newattrs\.ia_gid = gid;/newattrs.ia_gid = KGIDT_INIT(gid);/g' "$SYSFS_FILE"
+fi
+
+# Fix ip_vti.c passing literal 0 instead of GLOBAL_ROOT_UID (kuid_t) to flowi4_init_output
+IP_VTI="${KERNEL_DIR}/net/ipv4/ip_vti.c"
+if [ -f "$IP_VTI" ] && grep -Fq 'iph->daddr, iph->saddr, 0, 0, 0);' "$IP_VTI"; then
+    echo "    Fixing flowi4_init_output kuid_t arg in net/ipv4/ip_vti.c"
+    sed -i 's/iph->daddr, iph->saddr, 0, 0, 0);/iph->daddr, iph->saddr, 0, 0, GLOBAL_ROOT_UID);/g' "$IP_VTI"
+fi
+
 echo "==> [2/4] Installing UBports AppArmor 3.x backport for Linux 3.10 + Clang VLAIS fix"
 AA_MARKER="${KERNEL_DIR}/security/apparmor/.ubports_apparmor_310_applied"
 if [ ! -f "$AA_MARKER" ]; then
