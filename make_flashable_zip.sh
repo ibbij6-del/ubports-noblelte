@@ -28,6 +28,17 @@ trap 'rm -rf "$STAGE"' EXIT
 
 mkdir -p "${STAGE}/META-INF/com/google/android"
 
+echo "==> Ensuring Linux 3.10 ext4 compatibility on ${ROOTFS_IMG}"
+for feat in metadata_csum_seed metadata_csum orphan_file; do
+    if dumpe2fs -h "$ROOTFS_IMG" 2>/dev/null | grep -qw "$feat"; then
+        echo "    Stripping ext4 feature '${feat}' for Linux 3.10 kernel compatibility"
+        e2fsck -fy "$ROOTFS_IMG" || true
+        tune2fs -O "^${feat}" "$ROOTFS_IMG"
+    fi
+done
+e2fsck -fy "$ROOTFS_IMG" || true
+dumpe2fs -h "$ROOTFS_IMG" 2>/dev/null | grep -E 'Filesystem features:|Block size:' || true
+
 echo "==> Copying boot.img and compressing ubuntu.img -> ubuntu.img.xz"
 cp "$BOOT_IMG" "${STAGE}/boot.img"
 xz -T0 -6 -c "$ROOTFS_IMG" > "${STAGE}/ubuntu.img.xz"

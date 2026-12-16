@@ -75,6 +75,20 @@ if [ -f "$EXT4_NAMEI" ] && grep -q 'if(current_uid())' "$EXT4_NAMEI"; then
     sed -i 's/(u64)current_uid()/(u64)__kuid_val(current_uid())/g' "$EXT4_NAMEI"
 fi
 
+# Fix Samsung sdcardfs derived_perm.c raw kuid_t/kgid_t comparison for CONFIG_USER_NS
+SDCARDFS_DP="${KERNEL_DIR}/fs/sdcardfs/derived_perm.c"
+if [ -f "$SDCARDFS_DP" ] && grep -Fq 'path.dentry->d_inode->i_gid != gid' "$SDCARDFS_DP"; then
+    echo "    Fixing sdcardfs kuid_t/kgid_t comparison in fs/sdcardfs/derived_perm.c"
+    sed -i 's/path\.dentry->d_inode->i_gid != gid || path\.dentry->d_inode->i_uid != uid/__kgid_val(path.dentry->d_inode->i_gid) != gid || __kuid_val(path.dentry->d_inode->i_uid) != uid/g' "$SDCARDFS_DP"
+fi
+
+# Fix Samsung KNOX_VPN sk->knox_uid = current->cred->uid in net/core/sock.c for CONFIG_USER_NS
+NET_SOCK="${KERNEL_DIR}/net/core/sock.c"
+if [ -f "$NET_SOCK" ] && grep -Fq 'sk->knox_uid = current->cred->uid;' "$NET_SOCK"; then
+    echo "    Fixing KNOX_VPN sk->knox_uid assignment in net/core/sock.c"
+    sed -i 's/sk->knox_uid = current->cred->uid;/sk->knox_uid = __kuid_val(current->cred->uid);/g' "$NET_SOCK"
+fi
+
 echo "==> [2/4] Installing UBports AppArmor 3.x backport for Linux 3.10 + Clang VLAIS fix"
 AA_MARKER="${KERNEL_DIR}/security/apparmor/.ubports_apparmor_310_applied"
 if [ ! -f "$AA_MARKER" ]; then
