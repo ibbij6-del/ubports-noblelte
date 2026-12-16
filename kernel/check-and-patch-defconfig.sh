@@ -45,12 +45,27 @@ if [ -d "${KERNEL_DIR}/drivers/gud" ]; then
     done < <(grep -rlE '#\s*include\s*<[^/>]+>' "${KERNEL_DIR}/drivers/gud" --include='*.c' 2>/dev/null || true)
 fi
 
-# CONFIG_USER_NS=y enables CONFIG_UIDGID_STRICT_TYPE_CHECKS=y; wrap Samsung Knox/DLP raw AID_* ints in KGIDT_INIT()
+# CONFIG_USER_NS=y enables CONFIG_UIDGID_STRICT_TYPE_CHECKS=y; wrap Samsung raw AID_* ints in KGIDT_INIT() across .c and .h
 while IFS= read -r cfile; do
     echo "    Fixing raw AID_* kgid_t in ${cfile#${KERNEL_DIR}/}"
     sed -i -E 's/in_egroup_p\((AID_[A-Z0-9_]+)\)/in_egroup_p(KGIDT_INIT(\1))/g' "$cfile"
     sed -i -E 's/in_group_p\((AID_[A-Z0-9_]+)\)/in_group_p(KGIDT_INIT(\1))/g' "$cfile"
-done < <(grep -rlE 'in_e?group_p\(AID_[A-Z0-9_]+\)' "${KERNEL_DIR}/fs" "${KERNEL_DIR}/drivers" "${KERNEL_DIR}/security" --include='*.c' 2>/dev/null || true)
+done < <(grep -rlE 'in_e?group_p\(AID_[A-Z0-9_]+\)' "${KERNEL_DIR}/fs" "${KERNEL_DIR}/drivers" "${KERNEL_DIR}/security" "${KERNEL_DIR}/net" --include='*.c' --include='*.h' 2>/dev/null || true)
+
+# Fix out-of-tree (O=...) builds for shipped source firmware (e.g. firmware/apm_0116_fw_v0.h)
+FW_MK="${KERNEL_DIR}/firmware/Makefile"
+if [ -f "$FW_MK" ] && grep -Fq '$(call cmd,fwbin,$(patsubst %.gen.S,%,$@))' "$FW_MK"; then
+    echo "    Fixing out-of-tree shipped firmware path in firmware/Makefile"
+    python3 - "$FW_MK" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, 'r').read()
+old = '$(call cmd,fwbin,$(patsubst %.gen.S,%,$@))'
+new = '$(call cmd,fwbin,$(if $(wildcard $(srctree)/$(patsubst %.gen.S,%,$@)),$(srctree)/$(patsubst %.gen.S,%,$@),$(patsubst %.gen.S,%,$@)))'
+assert old in s, 'expected fwbin rule not found'
+open(p, 'w').write(s.replace(old, new, 1))
+PYEOF
+fi
 
 # Fix Samsung custom ext4 unlink UID logger in fs/ext4/namei.c for CONFIG_USER_NS strict kuid_t
 EXT4_NAMEI="${KERNEL_DIR}/fs/ext4/namei.c"
