@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Patches garrett20090/Cometkernel-7420 (Linux 3.10.108) for Ubuntu Touch 20.04 Focal + Halium 12:
-#   1) Applies CometKernel compiler compatibility fixes (proc.S + drivers/gud local includes for O= builds)
+#   1) Applies CometKernel compiler compatibility fixes (proc.S, drivers/gud local includes,
+#      and Samsung Knox/DLP KGIDT_INIT fixes for CONFIG_USER_NS=y strict uid/gid checks)
 #   2) Installs UBports AppArmor 3.x backport (ubports/apparmor-backports-ut apparmor-3.10.tar.bz2)
+#      and replaces VLAIS in security/apparmor/crypto.c for Clang 12 compatibility
 #   3) Merges kernel/noblelte_halium_focal.fragment (both =val and "# CONFIG_X is not set") into
 #      arch/arm64/configs/exynos7420-noblelte_defconfig
 #   4) Runs Halium check-kernel-config audit (non-destructive)
@@ -26,7 +28,7 @@ if [ ! -f "$DEFCONFIG" ]; then
     exit 1
 fi
 
-echo "==> [1/4] Applying CometKernel compiler fixes (proc.S & drivers/gud)"
+echo "==> [1/4] Applying CometKernel compiler & CONFIG_USER_NS strict kgid_t fixes"
 PROC_S="${KERNEL_DIR}/arch/arm64/mm/proc.S"
 if [ -f "$PROC_S" ] && grep -q '#alloc, #execinstr' "$PROC_S"; then
     sed -i 's/\.section \("[^"]*"\), #alloc, #execinstr/.section \1, "ax"/' "$PROC_S"
@@ -43,7 +45,14 @@ if [ -d "${KERNEL_DIR}/drivers/gud" ]; then
     done < <(grep -rlE '#\s*include\s*<[^/>]+>' "${KERNEL_DIR}/drivers/gud" --include='*.c' 2>/dev/null || true)
 fi
 
-echo "==> [2/4] Installing UBports AppArmor 3.x backport for Linux 3.10"
+# CONFIG_USER_NS=y enables CONFIG_UIDGID_STRICT_TYPE_CHECKS=y; wrap Samsung Knox/DLP raw AID_* ints in KGIDT_INIT()
+while IFS= read -r cfile; do
+    echo "    Fixing raw AID_* kgid_t in ${cfile#${KERNEL_DIR}/}"
+    sed -i -E 's/in_egroup_p\((AID_[A-Z0-9_]+)\)/in_egroup_p(KGIDT_INIT(\1))/g' "$cfile"
+    sed -i -E 's/in_group_p\((AID_[A-Z0-9_]+)\)/in_group_p(KGIDT_INIT(\1))/g' "$cfile"
+done < <(grep -rlE 'in_e?group_p\(AID_[A-Z0-9_]+\)' "${KERNEL_DIR}/fs" "${KERNEL_DIR}/drivers" "${KERNEL_DIR}/security" --include='*.c' 2>/dev/null || true)
+
+echo "==> [2/4] Installing UBports AppArmor 3.x backport for Linux 3.10 + Clang VLAIS fix"
 AA_MARKER="${KERNEL_DIR}/security/apparmor/.ubports_apparmor_310_applied"
 if [ ! -f "$AA_MARKER" ]; then
     AA_TAR="/tmp/apparmor-3.10.tar.bz2"
@@ -52,14 +61,105 @@ if [ ! -f "$AA_MARKER" ]; then
     fi
     rm -rf "${KERNEL_DIR}/security/apparmor"
     tar -xjf "$AA_TAR" -C "${KERNEL_DIR}/security/"
-    # Ensure Clang 12 warnings on backported 3.10 AppArmor code are not promoted to hard errors
     if [ -f "${KERNEL_DIR}/security/apparmor/Makefile" ]; then
         if ! grep -q -- '-Wno-error' "${KERNEL_DIR}/security/apparmor/Makefile"; then
             printf '\nccflags-y += -Wno-error -Wno-unused-function -Wno-unused-variable\n' >> "${KERNEL_DIR}/security/apparmor/Makefile"
         fi
     fi
+
+    # Replace Clang-unsupported VLAIS struct in security/apparmor/crypto.c with kzalloc
+    cat > "${KERNEL_DIR}/security/apparmor/crypto.c" <<'AAEOF'
+/*
+ * AppArmor security module - policy hash calculation (Clang VLAIS-free)
+ * Copyright 2013 Canonical Ltd. (GPLv2)
+ */
+
+#include <crypto/hash.h>
+#include <linux/slab.h>
+
+#include "include/apparmor.h"
+#include "include/crypto.h"
+
+static unsigned int apparmor_hash_size;
+static struct crypto_shash *apparmor_tfm;
+
+unsigned int aa_hash_size(void)
+{
+	return apparmor_hash_size;
+}
+
+int aa_calc_profile_hash(struct aa_profile *profile, u32 version, void *start,
+			 size_t len)
+{
+	struct shash_desc *shash = NULL;
+	int error = -ENOMEM;
+	u32 le32_version = cpu_to_le32(version);
+
+	if (!apparmor_tfm)
+		return 0;
+
+	profile->hash = kzalloc(apparmor_hash_size, GFP_KERNEL);
+	if (!profile->hash)
+		goto fail;
+
+	shash = kzalloc(sizeof(*shash) + crypto_shash_descsize(apparmor_tfm),
+			GFP_KERNEL);
+	if (!shash)
+		goto fail;
+
+	shash->tfm = apparmor_tfm;
+	shash->flags = 0;
+
+	error = crypto_shash_init(shash);
+	if (error)
+		goto fail;
+	error = crypto_shash_update(shash, (u8 *) &le32_version, 4);
+	if (error)
+		goto fail;
+	error = crypto_shash_update(shash, (u8 *) start, len);
+	if (error)
+		goto fail;
+	error = crypto_shash_final(shash, profile->hash);
+	if (error)
+		goto fail;
+
+	kfree(shash);
+	return 0;
+
+fail:
+	kfree(shash);
+	kfree(profile->hash);
+	profile->hash = NULL;
+
+	return error;
+}
+
+static int __init init_profile_hash(void)
+{
+	struct crypto_shash *tfm;
+
+	if (!apparmor_initialized)
+		return 0;
+
+	tfm = crypto_alloc_shash("sha1", 0, CRYPTO_ALG_ASYNC);
+	if (IS_ERR(tfm)) {
+		int error = PTR_ERR(tfm);
+		AA_ERROR("failed to setup profile sha1 hashing: %d\n", error);
+		return error;
+	}
+	apparmor_tfm = tfm;
+	apparmor_hash_size = crypto_shash_digestsize(apparmor_tfm);
+
+	aa_info_message("AppArmor sha1 policy hashing enabled");
+
+	return 0;
+}
+
+late_initcall(init_profile_hash);
+AAEOF
+
     touch "$AA_MARKER"
-    echo "    Applied apparmor-3.10.tar.bz2 into security/apparmor/"
+    echo "    Applied apparmor-3.10.tar.bz2 + Clang crypto.c fix into security/apparmor/"
 else
     echo "    AppArmor 3.10 backport already applied, skipping."
 fi
@@ -68,14 +168,11 @@ echo "==> [3/4] Merging ${FRAGMENT} into ${DEFCONFIG}"
 if [ ! -f "${DEFCONFIG}.orig" ]; then
     cp "$DEFCONFIG" "${DEFCONFIG}.orig"
 else
-    # Always start cleanly from the original defconfig so repeated runs are idempotent
     cp "${DEFCONFIG}.orig" "$DEFCONFIG"
 fi
 
 while IFS= read -r raw_line || [ -n "$raw_line" ]; do
-    # Strip any trailing CR just in case
     line="${raw_line%$'\r'}"
-    # Skip empty lines
     [ -z "$line" ] && continue
 
     if [[ "$line" =~ ^#\ (CONFIG_[A-Za-z0-9_]+)\ is\ not\ set$ ]]; then
@@ -87,7 +184,6 @@ while IFS= read -r raw_line || [ -n "$raw_line" ]; do
         sed -i "/^${key}=/d; /^# ${key} is not set$/d" "$DEFCONFIG"
         echo "$line" >> "$DEFCONFIG"
     else
-        # Ordinary comment line
         continue
     fi
 done < "$FRAGMENT"
@@ -95,9 +191,8 @@ done < "$FRAGMENT"
 echo "==> [4/4] Auditing defconfig with Halium check-kernel-config (report only)"
 CHECK_SCRIPT="/tmp/check-kernel-config"
 if [ ! -x "$CHECK_SCRIPT" ]; then
-    curl -fsSL "https://raw.githubusercontent.com/Halium/halium-boot/halium-12.0/check-kernel-config" -o "$CHECK_SCRIPT" || \
-    curl -fsSL "https://raw.githubusercontent.com/Halium/halium-boot/halium-11.0/check-kernel-config" -o "$CHECK_SCRIPT" || true
-    [ -f "$CHECK_SCRIPT" ] && chmod +x "$CHECK_SCRIPT"
+    curl -fsSL "https://gitlab.com/ubports/development/core/hybris-support/halium-boot/-/raw/halium-12.0/check-kernel-config" -o "$CHECK_SCRIPT" || true
+    [ -s "$CHECK_SCRIPT" ] && chmod +x "$CHECK_SCRIPT"
 fi
 if [ -x "$CHECK_SCRIPT" ]; then
     "$CHECK_SCRIPT" "$DEFCONFIG" || true
