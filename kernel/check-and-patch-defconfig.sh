@@ -52,6 +52,14 @@ while IFS= read -r cfile; do
     sed -i -E 's/in_group_p\((AID_[A-Z0-9_]+)\)/in_group_p(KGIDT_INIT(\1))/g' "$cfile"
 done < <(grep -rlE 'in_e?group_p\(AID_[A-Z0-9_]+\)' "${KERNEL_DIR}/fs" "${KERNEL_DIR}/drivers" "${KERNEL_DIR}/security" --include='*.c' 2>/dev/null || true)
 
+# Fix Samsung custom ext4 unlink UID logger in fs/ext4/namei.c for CONFIG_USER_NS strict kuid_t
+EXT4_NAMEI="${KERNEL_DIR}/fs/ext4/namei.c"
+if [ -f "$EXT4_NAMEI" ] && grep -q 'if(current_uid())' "$EXT4_NAMEI"; then
+    echo "    Fixing Samsung ext4 unlink uid logger in fs/ext4/namei.c"
+    sed -i 's/if(current_uid())/if(__kuid_val(current_uid()))/g' "$EXT4_NAMEI"
+    sed -i 's/(u64)current_uid()/(u64)__kuid_val(current_uid())/g' "$EXT4_NAMEI"
+fi
+
 echo "==> [2/4] Installing UBports AppArmor 3.x backport for Linux 3.10 + Clang VLAIS fix"
 AA_MARKER="${KERNEL_DIR}/security/apparmor/.ubports_apparmor_310_applied"
 if [ ! -f "$AA_MARKER" ]; then
