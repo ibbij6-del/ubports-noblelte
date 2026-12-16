@@ -191,7 +191,7 @@ done < "$FRAGMENT"
 echo "==> [4/4] Auditing defconfig with Halium check-kernel-config (report only)"
 CHECK_SCRIPT="/tmp/check-kernel-config"
 if [ ! -x "$CHECK_SCRIPT" ]; then
-    curl -fsSL "https://gitlab.com/ubports/development/core/hybris-support/halium-boot/-/raw/halium-12.0/check-kernel-config" -o "$CHECK_SCRIPT" || true
+    curl -fsSL "https://raw.githubusercontent.com/Halium/halium-boot/halium-9.0/check-kernel-config" -o "$CHECK_SCRIPT" || true
     [ -s "$CHECK_SCRIPT" ] && chmod +x "$CHECK_SCRIPT"
 fi
 if [ -x "$CHECK_SCRIPT" ]; then

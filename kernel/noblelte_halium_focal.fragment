@@ -51,6 +51,12 @@ CONFIG_VT=y
 # can open network sockets without Android's aid_inet GID 3003 restriction.
 # CONFIG_ANDROID_PARANOID_NETWORK is not set
 
+# Disable Samsung Knox SDP/DLP & Samsung custom ecryptfs (incompatible with CONFIG_USER_NS strict kuid_t
+# and completely unused by Ubuntu Touch / Halium).
+# CONFIG_ECRYPT_FS is not set
+# CONFIG_SDP is not set
+# CONFIG_DLP is not set
+
 # --- AppArmor 3.x (via ubports/apparmor-backports-ut apparmor-3.10.tar.bz2) ---
 # Required for Ubuntu Touch click package confinement and OpenStore.
 # Keep CONFIG_SECURITY_SELINUX=y compiled in (with bootparam default=0) to avoid Samsung driver
