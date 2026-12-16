@@ -1,0 +1,13 @@
+[Unit]
+Description=Initialize Broadcom BCM4359 PCIe Wi-Fi (bcmdhd4359) for Samsung Galaxy Note 5 (noblelte)
+After=lxc@android.service local-fs.target
+Wants=lxc@android.service
+Before=NetworkManager.service wpa_supplicant.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/noblelte-wifi-init.sh
+
+[Install]
+WantedBy=multi-user.target

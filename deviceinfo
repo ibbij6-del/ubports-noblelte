@@ -1,0 +1,63 @@
+# UBports / Halium 12.0 deviceinfo for Samsung Galaxy Note 5 (SM-N920L / noblelte)
+# Targets Ubuntu Touch 20.04 LTS (Focal Fossa — OpenStore supported, Linux 3.10 compatible)
+# Paired with UranusOS Treble Android 12 (VNDK 31) /vendor partition + CometKernel V1.2 (Exynos 7420)
+# Ported using Samsung Exynos Ubuntu Touch patterns from Kethen's Galaxy S7/Note 7 (herolte/gracerlte) port.
+
+deviceinfo_name="Samsung Galaxy Note 5"
+deviceinfo_manufacturer="Samsung"
+deviceinfo_codename="noblelte"
+deviceinfo_arch="aarch64"
+
+# Ubuntu Touch 20.04 LTS (Focal Fossa) + Halium 12.0 GSI (matches Android 12 / VNDK 31 /vendor)
+deviceinfo_halium_version="12"
+deviceinfo_ubuntu_touch_release="focal"
+
+# Kernel source: CometKernel-7420 (Linux 3.10.108, live-verified on SM-N920L + Treble VNDK 31 /vendor)
+# Note: Leave deviceinfo_kernel_arch unset so build-kernel.sh inherits aarch64 for CROSS_COMPILE/CLANG_TRIPLE
+# and maps ARCH=arm64 automatically.
+deviceinfo_kernel_source="https://github.com/garrett20090/Cometkernel-7420.git"
+deviceinfo_kernel_source_branch="main"
+deviceinfo_kernel_defconfig="exynos7420-noblelte_defconfig"
+deviceinfo_kernel_image_name="Image"
+deviceinfo_kernel_clang_compile="true"
+deviceinfo_kernel_disable_modules="true"
+deviceinfo_kernel_apply_overlay="false"
+
+# Samsung Exynos bootloader (S-Boot) ignores or overrides boot.img cmdline, so these parameters
+# are ALSO compiled into CONFIG_CMDLINE with CONFIG_CMDLINE_EXTEND=y in kernel/noblelte_halium_focal.fragment.
+deviceinfo_kernel_cmdline="buildvariant=userdebug systempart=/dev/disk/by-partlabel/SYSTEM datapart=/dev/disk/by-partlabel/USERDATA security=apparmor apparmor=1 selinux=0"
+
+# Boot image header & offsets (extracted directly from live-verified CometKernel boot_noblelte.img)
+deviceinfo_bootimg_header_version="0"
+deviceinfo_bootimg_os_version="12.0.0"
+deviceinfo_bootimg_os_patch_level="2024-05"
+deviceinfo_flash_pagesize="2048"
+deviceinfo_flash_offset_base="0x20000000"
+deviceinfo_flash_offset_kernel="0x00008000"
+deviceinfo_flash_offset_ramdisk="0x01000000"
+deviceinfo_flash_offset_second="0x00F00000"
+deviceinfo_flash_offset_tags="0x00000100"
+
+# Prebuilt Exynos 7420 DTBH extracted from live-verified SM-N920L CometKernel V1.2 boot.img (194560 bytes)
+deviceinfo_bootimg_qcdt="false"
+deviceinfo_bootimg_prebuilt_dt="prebuilt_dt_noblelte.img"
+
+# Samsung Exynos bootloader requires SEANDROIDENFORCE footer
+deviceinfo_bootimg_tailtype="SEAndroid"
+deviceinfo_bootimg_partition_size="29360128"
+
+# Ramdisk compression
+deviceinfo_ramdisk_compression="gzip"
+
+# Rootfs image sizing (fits comfortably inside Note 5 Treble 8.5 GiB SYSTEM partition)
+deviceinfo_system_partition_size="3584M"
+deviceinfo_rootfs_image_sector_size="4096"
+
+# Display (5.7" 1440x2560 QHD Super AMOLED, 560 dpi)
+deviceinfo_screen_width="1440"
+deviceinfo_screen_height="2560"
+deviceinfo_grid_unit_px="26"
+
+# Note: Keep deviceinfo_use_overlaystore UNSET (usrmerge mode, same as Kethen's Exynos S7/Note 7 port)
+# so overlay/system/{etc,usr} installs directly into Ubuntu rootfs and overlay/system/opt/halium-overlay
+# bind-mounts cleanly over Android's /vendor inside lxc@android.

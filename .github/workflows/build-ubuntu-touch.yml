@@ -1,0 +1,63 @@
+name: Build Ubuntu Touch 20.04 (Note 5 noblelte)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ubuntu-touch:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Maximize free disk space on runner
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ca-certificates cpio curl \
+            e2fsprogs fakeroot flex git img2simg jq kmod \
+            libelf-dev libssl-dev libtinfo5 lz4 pahole python3 \
+            sudo unzip wget xz-utils zip zstd \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          if [ ! -e /usr/bin/python ]; then
+            sudo ln -sf /usr/bin/python3 /usr/bin/python
+          fi
+
+      - name: Build Halium 12 kernel (CometKernel + AppArmor 3.10), boot.img & device tarball
+        run: |
+          chmod +x build.sh kernel/check-and-patch-defconfig.sh make_flashable_zip.sh
+          ./build.sh
+
+      - name: Assemble Ubuntu Touch 20.04 (Focal) + Halium 12.0 rootfs image
+        run: |
+          DEVICE="$(source deviceinfo && echo "$deviceinfo_codename")"
+          ./build/prepare-fake-ota.sh "out/device_${DEVICE}.tar.xz" ota
+          mkdir -p out
+          ./build/system-image-from-ota.sh ota/ubuntu_command out
+          ls -lh out/
+
+      - name: Package TWRP-flashable ZIP for Note 5 (noblelte)
+        run: |
+          ./make_flashable_zip.sh
+          ls -lh out/
+
+      - name: Upload TWRP Flashable ZIP & Boot Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: UbuntuTouch-20.04-Focal-Halium12-Note5-noblelte
+          path: |
+            out/UbuntuTouch_20.04_Focal_Halium12_Note5_noblelte_*.zip
+            out/boot.img
+            out/device_noblelte.tar.xz
+            out/SHA256SUMS.txt
+          retention-days: 30

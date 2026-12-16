@@ -1,0 +1,30 @@
+# Udev rules for Samsung Galaxy Note 5 (SM-N920L / noblelte, Exynos 7420)
+# Ensures Ubuntu Touch services (Lomiri, bluebinder, repowerd, NetworkManager)
+# can access GPU, binder, Bluetooth UART/VHCI, backlight, and input nodes.
+
+# Android Binder & Ashmem
+KERNEL=="binder", MODE="0666"
+KERNEL=="hwbinder", MODE="0666"
+KERNEL=="vndbinder", MODE="0666"
+KERNEL=="ashmem", MODE="0666"
+
+# Exynos 7420 Mali-T760 GPU & ION memory allocator
+KERNEL=="mali0", MODE="0666", GROUP="video"
+KERNEL=="ion", MODE="0666", GROUP="video"
+KERNEL=="sw_sync", MODE="0666", GROUP="video"
+KERNEL=="s5p-smem", MODE="0666", GROUP="video"
+KERNEL=="fimg2d", MODE="0666", GROUP="video"
+
+# Display backlight (Samsung Exynos 7420 DSIM panel)
+SUBSYSTEM=="backlight", KERNEL=="panel", RUN+="/bin/chmod 0664 /sys/class/backlight/panel/brightness"
+
+# Notification LEDs
+SUBSYSTEM=="leds", KERNEL=="led_r|led_g|led_b", RUN+="/bin/chmod 0664 /sys/class/leds/%k/brightness"
+
+# Bluetooth: Broadcom BCM4359 UART (/dev/ttySAC4) & BlueBinder Virtual HCI (/dev/vhci)
+KERNEL=="ttySAC4", MODE="0660", GROUP="bluetooth"
+KERNEL=="vhci", MODE="0660", GROUP="bluetooth"
+KERNEL=="rfkill", MODE="0664", GROUP="netdev"
+
+# Touchscreen, S Pen (sec_e-pen), and hardware keys
+SUBSYSTEM=="input", KERNEL=="event*", MODE="0660", GROUP="input"

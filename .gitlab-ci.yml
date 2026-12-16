@@ -1,0 +1,47 @@
+# GitLab CI pipeline for Samsung Galaxy Note 5 (SM-N920L / noblelte)
+# Targets Ubuntu Touch 20.04 LTS (Focal Fossa) + Halium 12.0 on free GitLab shared runners.
+
+image: ubuntu:22.04
+
+stages:
+  - build
+  - package
+
+build-kernel-and-tarball:
+  stage: build
+  script:
+    - apt-get update
+    - >-
+      apt-get install -y --no-install-recommends
+      bc bison build-essential ca-certificates cpio curl
+      fakeroot flex git kmod libelf-dev libssl-dev libtinfo5 lz4 pahole python3
+      sudo unzip wget xz-utils gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+    - ln -sf /usr/bin/python3 /usr/bin/python
+    - chmod +x build.sh kernel/check-and-patch-defconfig.sh make_flashable_zip.sh
+    - ./build.sh
+  artifacts:
+    paths:
+      - out/boot.img
+      - out/device_noblelte.tar.xz
+      - out/device_noblelte.tar.build
+    expire_in: 7 days
+
+package-twrp-zip:
+  stage: package
+  needs: [ "build-kernel-and-tarball" ]
+  script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends ca-certificates curl e2fsprogs fakeroot git img2simg jq sudo wget xz-utils zip zstd
+    - git clone -b main https://gitlab.com/ubports/porting/community-ports/halium-generic-adaptation-build-tools.git build
+    - DEVICE="$(source deviceinfo && echo "$deviceinfo_codename")"
+    - ./build/prepare-fake-ota.sh "out/device_${DEVICE}.tar.xz" ota
+    - mkdir -p out
+    - ./build/system-image-from-ota.sh ota/ubuntu_command out
+    - chmod +x make_flashable_zip.sh
+    - ./make_flashable_zip.sh
+  artifacts:
+    paths:
+      - out/UbuntuTouch_20.04_Focal_Halium12_Note5_noblelte_*.zip
+      - out/boot.img
+      - out/SHA256SUMS.txt
+    expire_in: 14 days

@@ -1,0 +1,10 @@
+# Ensure Unix LF line endings on all scripts and Linux config files when pushed from Windows
+* text=auto eol=lf
+*.img binary
+*.dtb binary
+*.bin binary
+*.tar binary
+*.xz binary
+*.gz binary
+*.bz2 binary
+*.zip binary

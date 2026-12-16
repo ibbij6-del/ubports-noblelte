@@ -1,0 +1,9 @@
+noblelte:
+  PrettyName: Samsung Galaxy Note 5 (SM-N920L)
+  DeviceType: phone
+  GridUnit: 26
+  PrimaryOrientation: Portrait
+  SupportedOrientations:
+    - Portrait
+    - Landscape
+    - InvertedLandscape

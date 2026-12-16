@@ -1,0 +1,99 @@
+# Kernel configuration fragment for Ubuntu Touch 20.04 LTS (Focal Fossa) + Halium 12.0
+# Target: Samsung Galaxy Note 5 (SM-N920L / noblelte, Exynos 7420, Linux 3.10.108)
+# Kernel base: garrett20090/Cometkernel-7420 (exynos7420-noblelte_defconfig)
+#
+# Merged automatically by kernel/check-and-patch-defconfig.sh (handles both =y/=val and "# ... is not set").
+
+# --- Samsung S-Boot Cmdline Protection ---
+# Samsung Exynos S-Boot ignores boot.img --cmdline; bake Halium/AppArmor args into the kernel itself.
+CONFIG_CMDLINE="loop.max_part=7 systempart=/dev/disk/by-partlabel/SYSTEM datapart=/dev/disk/by-partlabel/USERDATA security=apparmor apparmor=1 selinux=0"
+CONFIG_CMDLINE_EXTEND=y
+# CONFIG_CMDLINE_FROM_BOOTLOADER is not set
+# CONFIG_CMDLINE_FORCE is not set
+
+# --- Halium / Ubuntu Touch 20.04 (systemd 245 + LXC) Core Requirements ---
+CONFIG_SYSVIPC=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_FHANDLE=y
+CONFIG_AUTOFS4_FS=y
+CONFIG_AUDIT=y
+CONFIG_NAMESPACES=y
+CONFIG_UTS_NS=y
+CONFIG_IPC_NS=y
+CONFIG_USER_NS=y
+CONFIG_PID_NS=y
+CONFIG_NET_NS=y
+CONFIG_DEVPTS_MULTIPLE_INSTANCES=y
+CONFIG_CGROUPS=y
+CONFIG_CGROUP_FREEZER=y
+CONFIG_CGROUP_DEVICE=y
+CONFIG_CPUSETS=y
+CONFIG_CGROUP_CPUACCT=y
+CONFIG_RESOURCE_COUNTERS=y
+CONFIG_MEMCG=y
+CONFIG_MEMCG_SWAP=y
+CONFIG_MEMCG_SWAP_ENABLED=y
+CONFIG_CGROUP_SCHED=y
+CONFIG_BLK_CGROUP=y
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_TMPFS=y
+CONFIG_TMPFS_POSIX_ACL=y
+CONFIG_TMPFS_XATTR=y
+CONFIG_OVERLAY_FS=y
+CONFIG_EXT4_FS_POSIX_ACL=y
+CONFIG_EXT4_FS_SECURITY=y
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y
+CONFIG_VT=y
+
+# CRITICAL: Must be disabled so Ubuntu userland (phablet, apt, OpenStore, Morph browser)
+# can open network sockets without Android's aid_inet GID 3003 restriction.
+# CONFIG_ANDROID_PARANOID_NETWORK is not set
+
+# --- AppArmor 3.x (via ubports/apparmor-backports-ut apparmor-3.10.tar.bz2) ---
+# Required for Ubuntu Touch click package confinement and OpenStore.
+# Keep CONFIG_SECURITY_SELINUX=y compiled in (with bootparam default=0) to avoid Samsung driver
+# #ifdef build breaks while running AppArmor as the active primary LSM at runtime.
+CONFIG_SECURITY=y
+CONFIG_SECURITYFS=y
+CONFIG_SECURITY_PATH=y
+CONFIG_SECURITY_NETWORK=y
+CONFIG_SECURITY_APPARMOR=y
+CONFIG_SECURITY_APPARMOR_BOOTPARAM_VALUE=1
+CONFIG_SECURITY_APPARMOR_UNCONFINED_INIT=y
+CONFIG_SECURITY_APPARMOR_HASH=y
+CONFIG_SECURITY_APPARMOR_HASH_DEFAULT=y
+CONFIG_DEFAULT_SECURITY_APPARMOR=y
+# CONFIG_DEFAULT_SECURITY_SELINUX is not set
+CONFIG_DEFAULT_SECURITY="apparmor"
+CONFIG_SECURITY_SELINUX_BOOTPARAM=y
+CONFIG_SECURITY_SELINUX_BOOTPARAM_VALUE=0
+
+# --- Binder & Ashmem (Android 12 LXC container + libgbinder) ---
+CONFIG_ANDROID=y
+CONFIG_ANDROID_BINDER_IPC=y
+CONFIG_ANDROID_BINDER_DEVICES="binder,hwbinder,vndbinder"
+CONFIG_ASHMEM=y
+
+# --- USB Gadget (MTP / RNDIS / ADB for usb-moded) ---
+CONFIG_USB_G_ANDROID=y
+
+# --- Wi-Fi: Broadcom BCM4359 PCIe (14e4:43ef, bcmdhd4359) ---
+CONFIG_BCMDHD_FW_PATH="/vendor/etc/wifi/bcmdhd_sta.bin"
+CONFIG_BCMDHD_NVRAM_PATH="/vendor/etc/wifi/nvram_net.txt"
+CONFIG_RFKILL=y
+CONFIG_RFKILL_INPUT=y
+
+# --- Bluetooth: BlueBinder (/dev/vhci) + Broadcom BCM4359 UART (/dev/ttySAC4) ---
+CONFIG_BT=y
+CONFIG_BT_RFCOMM=y
+CONFIG_BT_RFCOMM_TTY=y
+CONFIG_BT_BNEP=y
+CONFIG_BT_BNEP_MC_FILTER=y
+CONFIG_BT_BNEP_PROTO_FILTER=y
+CONFIG_BT_HIDP=y
+CONFIG_BT_HCIVHCI=y
+CONFIG_UHID=y
+CONFIG_HID_GENERIC=y
+CONFIG_INPUT_UINPUT=y

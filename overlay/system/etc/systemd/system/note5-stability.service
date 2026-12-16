@@ -1,0 +1,14 @@
+[Unit]
+Description=Samsung Galaxy Note 5 (Exynos 7420) ASV Voltage, Thermal & Clock Stability Guardrail
+DefaultDependencies=no
+After=sysinit.target local-fs.target
+Before=lxc@android.service lightdm.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/note5-stability.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

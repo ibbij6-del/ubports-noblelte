@@ -1,0 +1,2 @@
+# Disabled inside Halium LXC container so Ubuntu NetworkManager + wpa_supplicant
+# have exclusive control of Broadcom BCM4359 wlan0.
